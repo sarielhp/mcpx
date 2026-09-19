@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/sarielhp/clihelp"
+	"github.com/sarielhp/clihelp/doc"
+	"github.com/sarielhp/clihelp/tree"
 
 	"github.com/sarielhp/mcpx/internal/config"
 	"github.com/sarielhp/mcpx/internal/envvault"
@@ -17,11 +19,22 @@ import (
 	"github.com/sarielhp/mcpx/internal/types"
 )
 
+// renderTree draws the command tree. App.RenderTree became the tree
+// subpackage in v0.3, whose Options carry a Theme by value rather than by
+// pointer, so a nil App.Theme means the package default.
+func renderTree(ctx *clihelp.Context) {
+	opts := tree.Options{Writer: ctx.Stdout}
+	if ctx.App.Theme != nil {
+		opts.Theme = *ctx.App.Theme
+	}
+	tree.Render(ctx.Stdout, ctx.App, opts)
+}
+
 func main() {
 	app := buildApp()
 
 	if os.Getenv("CLIHELP_GEN") != "" {
-		_, gerr := clihelp.RenderMarkdown(app, clihelp.MarkdownOptions{Dir: "docs/clihelp"})
+		_, gerr := doc.RenderMarkdown(app, doc.MarkdownOptions{Dir: "docs/clihelp"})
 		if gerr != nil {
 			fmt.Fprintf(os.Stderr, "generate docs: %v\n", gerr)
 			os.Exit(1)
@@ -254,7 +267,7 @@ func buildApp() *clihelp.App {
 						UsageLine:   "mcpx help tree",
 						Args:        clihelp.NoArgs,
 						Run: func(ctx *clihelp.Context) error {
-							ctx.App.RenderTree(clihelp.Options{Writer: ctx.Stdout, Theme: ctx.App.Theme})
+							renderTree(ctx)
 							return nil
 						},
 					},
@@ -262,7 +275,7 @@ func buildApp() *clihelp.App {
 				Run: func(ctx *clihelp.Context) error {
 					if len(ctx.Args) > 0 {
 						if ctx.Args[0] == "tree" {
-							ctx.App.RenderTree(clihelp.Options{Writer: ctx.Stdout, Theme: ctx.App.Theme})
+							renderTree(ctx)
 							return nil
 						}
 						if !ctx.App.RenderCommand(clihelp.Options{Writer: ctx.Stdout, Theme: ctx.App.Theme}, ctx.Args...) {
