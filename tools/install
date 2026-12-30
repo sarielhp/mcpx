@@ -1,30 +1,33 @@
 #!/usr/bin/env ruby
+# frozen_string_literal: true
 
-# Install script for mcpx
-# This script compiles the program and copies the binary to ~/bin/
+require 'digest'
+require 'etc'
 
-require 'fileutils'
+def arch_installed_path(destination)
+  return destination unless File.symlink?(destination) && File.readlink(destination) == '_arch_exec'
 
-def run_command(cmd)
-  puts "Running: #{cmd}"
-  system(cmd) or raise "Command failed: #{cmd}"
+  uname = Etc.uname
+  platform = "#{uname[:sysname].downcase}-#{uname[:machine]}"
+  File.join(File.dirname(destination), 'arch', platform, File.basename(destination))
 end
 
-begin
-  # Build the binary
-  run_command("go build -o mcpx .")
-  
-  # Ensure ~/bin exists
-  bin_dir = File.expand_path("~/bin")
-  FileUtils.mkdir_p(bin_dir)
-  
-  # Copy the binary to ~/bin/
-  FileUtils.cp("mcpx", File.join(bin_dir, "mcpx"))
-  
-  puts "Installation complete!"
-  puts "The mcpx binary has been installed to #{File.join(bin_dir, "mcpx")}"
-  puts "Make sure ~/bin is in your PATH to use the command globally."
-rescue => e
-  puts "Installation failed: #{e.message}"
-  exit 1
+root_dir = File.expand_path('..', __dir__)
+Dir.chdir(root_dir)
+
+abort 'Build failed: go build -o mcpx .' unless system('go', 'build', '-o', 'mcpx', '.')
+
+bin_dir = File.expand_path('~/bin')
+installer = File.join(bin_dir, 'install_bin')
+target = File.join(bin_dir, 'mcpx')
+
+abort "Installer missing or not executable: #{installer}" unless File.executable?(installer)
+abort 'install_bin failed for mcpx.' unless system(installer, '--dir', bin_dir, '--name', 'mcpx', 'mcpx')
+
+actual = arch_installed_path(target)
+unless Digest::SHA256.file('mcpx') == Digest::SHA256.file(actual)
+  abort "Installation verification failed: #{actual} differs from build."
 end
+abort "Installed binary not executable: #{actual}" unless File.executable?(actual)
+
+puts "Installed and verified #{actual} (via #{target})"
