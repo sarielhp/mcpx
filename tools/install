@@ -3,6 +3,7 @@
 
 require 'digest'
 require 'etc'
+require 'fileutils'
 
 def arch_installed_path(destination)
   return destination unless File.symlink?(destination) && File.readlink(destination) == '_arch_exec'
@@ -10,6 +11,15 @@ def arch_installed_path(destination)
   uname = Etc.uname
   platform = "#{uname[:sysname].downcase}-#{uname[:machine]}"
   File.join(File.dirname(destination), 'arch', platform, File.basename(destination))
+end
+
+def atomic_copy(src, dest)
+  tmp = File.join(File.dirname(dest), ".#{File.basename(dest)}.tmp.#{Process.pid}")
+  FileUtils.cp(src, tmp)
+  File.chmod(0o755, tmp)
+  File.rename(tmp, dest)
+ensure
+  FileUtils.rm_f(tmp) if tmp
 end
 
 root_dir = File.expand_path('..', __dir__)
@@ -21,8 +31,12 @@ bin_dir = File.expand_path('~/bin')
 installer = File.join(bin_dir, 'install_bin')
 target = File.join(bin_dir, 'mcpx')
 
-abort "Installer missing or not executable: #{installer}" unless File.executable?(installer)
-abort 'install_bin failed for mcpx.' unless system(installer, '--dir', bin_dir, '--name', 'mcpx', 'mcpx')
+if File.executable?(installer) && File.exist?(File.join(bin_dir, '_arch_exec'))
+  abort 'install_bin failed for mcpx.' unless system(installer, '--dir', bin_dir, '--name', 'mcpx', 'mcpx')
+else
+  FileUtils.mkdir_p(bin_dir)
+  atomic_copy('mcpx', target)
+end
 
 actual = arch_installed_path(target)
 unless Digest::SHA256.file('mcpx') == Digest::SHA256.file(actual)
